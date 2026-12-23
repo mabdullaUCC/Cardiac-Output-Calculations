@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fick principle simulator</title>
+<meta name="claude:search" content="An interactive physiology simulator of the Fick principle. Blood picks up oxygen passing the alveoli while, below it, men pay at a turnstile, showing that uptake equals flow times the concentration difference. The viewer picks scenarios, moves sliders, and can solve for oxygen uptake or for cardiac output. Fits on one screen, with animated drawings on the left and controls on the right.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10131f);--side:light-dark(#e3e6fa,#1c2138);--ink:light-dark(#141a33,#eef0fb);--soft:light-dark(#4f5778,#b3bad6);--line:light-dark(#bcc3e4,#414a72);--red:light-dark(#c8242f,#ff6b6b);--blue:light-dark(#4a5cc4,#93a3ff);--on:light-dark(#fff,#10131f);--stone:light-dark(#c9cde0,#343c5e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.35 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1{font-size:clamp(20px,3.2vh,30px);line-height:1.05;margin:0;font-weight:700}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap">
+</head><body>
+<style>
+.app{display:grid;grid-template-columns:minmax(0,1fr) clamp(270px,31vw,390px);height:100%}
+main{display:flex;flex-direction:column;gap:clamp(3px,.8vh,10px);padding:clamp(10px,2vh,22px) clamp(14px,2vw,30px);min-height:0}
+#why{color:var(--soft);min-height:1.35em;margin:0}
+.sc{flex:1 1 0;min-height:0}
+.sc svg{display:block;width:100%;height:100%}
+svg text{fill:var(--ink);font-size:var(--fs,14px)}svg .s{fill:var(--soft)}svg .b{font-weight:700}
+.eq{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 14px;border-top:2px solid var(--ink);padding-top:4px;font-size:15px;color:var(--soft)}
+.eq b{font-size:clamp(17px,2.9vh,25px);color:var(--ink);line-height:1.2}
+.eq b i{font-style:normal;color:var(--red)}
+.d{position:relative;display:inline-block}.d::before{content:"";position:absolute;left:50%;top:-1px;width:3px;height:3px;margin-left:-1px;border-radius:50%;background:currentColor}
+sub{font-size:.7em;line-height:0}
+aside{background:var(--side);display:flex;flex-direction:column;justify-content:space-between;gap:clamp(6px,1.2vh,14px);padding:clamp(10px,2vh,22px) clamp(14px,1.6vw,24px);overflow-y:auto;min-height:0}
+.pre{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+aside button{min-height:clamp(32px,5.2vh,44px);border:1px solid var(--line);border-radius:6px;background:var(--bg);padding:3px 8px;line-height:1.15;font-size:14px;transition:background-color .4s,color .4s,border-color .4s}
+aside button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg);font-weight:600}
+h2{font-size:15px;margin:0 0 4px;font-weight:700}
+.sl{display:grid;gap:clamp(0px,.5vh,6px)}
+.sl label{display:flex;justify-content:space-between;font-size:14px}
+.sl output{font-weight:700}
+.sl input{width:100%;margin:0;height:clamp(18px,3.2vh,28px);accent-color:var(--blue)}
+@media(max-width:640px),(max-height:430px){.app{display:block;height:auto}.sc{height:200px;flex:none}aside{gap:16px}aside button{min-height:44px}.sl input{height:36px}}
+</style>
+<div class="app">
+<main>
+<h1>The Fick principle</h1>
+<p id="why" aria-live="polite" aria-atomic="true"></p>
+<div class="sc"><svg id="lung" viewBox="0 0 680 190" role="img" aria-label="Red cells flow past the alveoli and pick up oxygen">
+<defs><linearGradient id="gr"><stop offset=".3" id="g0"/><stop offset=".62" id="g1"/></linearGradient></defs>
+<path id="vessel" fill="url(#gr)"/><g id="cells"></g>
+<path d="M326 20V3M354 20V3" stroke="var(--blue)" stroke-width="3"/><circle cx="340" cy="62" r="45" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/><path d="M327.500 18H352.500" stroke="var(--bg)" stroke-width="5"/>
+<text class="b" x="340" y="60" text-anchor="middle">Alveoli</text><g id="o2"></g>
+<text class="b" x="90" y="76">Pulmonary artery</text><text class="b" x="590" y="76" text-anchor="end">Pulmonary vein</text>
+<text class="b" id="lup" x="400" y="24" style="fill:var(--red)"></text>
+<path d="M50 118H78M70 110l8 8-8 8M602 118H630M622 110l8 8-8 8" fill="none" stroke="var(--ink)" stroke-width="2.500"/>
+<text id="lin" x="50" y="180"></text><text id="lout" x="630" y="180" text-anchor="end"></text></svg></div>
+<div class="eq"><span><span class="d">V</span>O<sub>2</sub> = <span class="d">Q</span> × (C<sub>A</sub> − C<sub>V</sub>)</span><b id="le"></b></div>
+<div class="sc"><svg id="gate" viewBox="0 0 680 190" role="img" aria-label="Men walk past a pay booth and hand over money">
+<path d="M300 62H380V156H300Z" fill="var(--stone)"/><path d="M288 62L340 22L392 62Z" fill="var(--soft)"/><path d="M320 112V88a20 20 0 0 1 40 0V112Z" fill="var(--bg)"/><circle cx="340" cy="90" r="9" fill="none" stroke="var(--ink)" stroke-width="2"/><path d="M336 92q4 4 8 0M340 99V112M328 110l12-6 12 6" fill="none" stroke="var(--ink)" stroke-width="2"/><path d="M314 112H366" stroke="var(--ink)" stroke-width="4"/>
+<path id="arr" fill="var(--red)"/><path id="road" fill="none" stroke="var(--ink)" stroke-width="2.500"/>
+<g id="men"></g>
+<text class="b" id="gup" x="462" y="24" style="fill:var(--red)"></text>
+<text id="gin" x="50" y="185"></text><text id="gout" x="630" y="185" text-anchor="end"></text></svg></div>
+<div class="eq"><span>J = <span class="d">Q</span> × (C<sub>in</sub> − C<sub>out</sub>)</span><b id="ge"></b></div>
+</main>
+<aside>
+<div class="pre" role="group" aria-label="Solve for"><button type="button" id="m0">Solve for uptake</button><button type="button" id="m1">Solve for flow</button></div>
+<div><h2>Lung</h2><div class="pre" id="pre"></div></div>
+<div class="sl" id="s0"></div>
+<div><h2>Turnstile</h2><div class="sl" id="s1"></div></div>
+<div class="pre"><button type="button" id="book">Textbook €20/min</button><button type="button" id="play">Pause</button></div>
+</aside>
+</div>
+<script>
+{
+const $=i=>document.getElementById(i);
+const PR=[['Rest',5,150,200,'At rest, each litre of blood picks up 50 mL of oxygen.'],
+['Moderate exercise',12,100,200,'More flow and more extraction both raise uptake.'],
+['Hard exercise',20,50,200,'Four times the flow and three times the extraction: twelve times the uptake.'],
+['Low cardiac output',3.1,120,200,'Slow flow at rest: tissues take more from each litre, so venous content falls.'],
+['Anaemia at rest',6.2,80,120,'Arterial content is low, so flow rises to keep uptake at its resting level.']];
+const SL=[['q','Cardiac output',2,25,.1,v=>v.toFixed(1)+' L/min',0],['vo','Oxygen uptake',100,4000,10,v=>Math.round(v)+' mL/min',0],['cv','Venous O₂ content',20,190,1,v=>Math.round(v)+' mL/L',0],['ca','Arterial O₂ content',100,220,1,v=>Math.round(v)+' mL/L',0],
+['n','Men per minute',1,15,.1,v=>+v.toFixed(1)+'',1],['j','Uptake',2,60,1,v=>'€'+Math.round(v)+'/min',1],['ci','Money in',2,10,1,v=>'€'+Math.round(v)+' each',1],['co','Money out',0,9,1,v=>'€'+Math.round(v)+' each',1]];
+$('pre').innerHTML=PR.map((p,i)=>`<button type="button" id="p${i}">${p[0]}</button>`).join('');
+[0,1].forEach(g=>$('s'+g).innerHTML=SL.filter(s=>s[6]===g).map(s=>`<div id="${s[0]}-w"><label for="${s[0]}"><span>${s[1]}</span><output id="${s[0]}-o" for="${s[0]}"></output></label><input type="range" id="${s[0]}" min="${s[2]}" max="${s[3]}" step="${s[4]}"></div>`).join(''));
+let mode=0,hit=0,st={q:5,cv:150,ca:200,n:5,ci:5,co:1},goal={...st},run=0,off=0,moff=0,last=0;
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;let on=!calm;
+const bump=x=>Math.exp(-(((x-340)/85)**2)),vy=x=>118+17*bump(x),ry=x=>140+16*bump(x);
+const mix=v=>{const f=Math.pow(Math.max(0,Math.min(1,v/200)),2.6),a=[70,86,200],b=[214,38,48];return`rgb(${a.map((c,i)=>Math.round(c+(b[i]-c)*f)).join()})`};
+{let t='',b='';for(let x=84;x<=596;x+=8){t+=(t?'L':'M')+x+' '+(vy(x)-19).toFixed(1);b=`L${x} ${(vy(x)+19).toFixed(1)}`+b}$('vessel').setAttribute('d',t+b+'Z');
+let r='';for(let x=50;x<=630;x+=10)r+=(r?'L':'M')+x+' '+(ry(x)+14).toFixed(1);$('road').setAttribute('d',r)}
+const f1=v=>(+v.toFixed(1)).toString();
+function draw(){
+const vo=st.q*(st.ca-st.cv),j=st.n*(st.ci-st.co),all={...st,vo,j};
+SL.forEach(s=>{$(s[0]).value=all[s[0]];$(s[0]+'-o').textContent=s[5](all[s[0]])});
+$('g0').setAttribute('stop-color',mix(st.cv));$('g1').setAttribute('stop-color',mix(st.ca));
+$('lup').textContent=`Uptake ${Math.round(vo)} mL/min`;$('lin').textContent=`O₂ in: ${Math.round(st.q*st.cv)} mL/min`;$('lout').textContent=`O₂ out: ${Math.round(st.q*st.ca)} mL/min`;
+$('gup').textContent=`Uptake €${f1(j)}/min`;$('gin').textContent=`Arriving: €${f1(st.n*st.ci)}/min`;$('gout').textContent=`Leaving: €${f1(st.n*st.co)}/min`;
+const a=Math.round(st.ca),v=Math.round(st.cv),ci=Math.round(st.ci),co=Math.round(st.co);
+$('le').innerHTML=mode?`Flow = ${Math.round(vo)} ÷ (${a} − ${v}) = <i>${st.q.toFixed(1)} L/min</i>`:`${st.q.toFixed(1)} × (${a} − ${v}) = <i>${Math.round(vo)} mL/min</i>`;
+$('ge').innerHTML=mode?`Flow = €${f1(j)} ÷ (€${ci} − €${co}) = <i>${f1(st.n)} men/min</i>`:`${f1(st.n)} × (€${ci} − €${co}) = <i>€${f1(j)}/min</i>`;
+const w=3+Math.min(12,j*.3);$('arr').setAttribute('d',`M384 ${84-w/2}L${432-w*.6} ${40-w*.5}L${424-w*.6} ${32-w*.5}L456 18L${446+w*.3} ${52+w*.4}L${438+w*.2} ${45+w*.4}L384 ${84+w/2}Z`);
+frame()}
+function note(){PR.forEach((p,i)=>$('p'+i).setAttribute('aria-pressed',hit===i));
+[0,1].forEach(i=>$('m'+i).setAttribute('aria-pressed',mode===i));
+$('q-w').hidden=$('n-w').hidden=!!mode;$('vo-w').hidden=$('j-w').hidden=!mode;
+$('why').textContent=mode&&goal.q>35?'That flow is beyond any real heart: check the difference between the two contents.':hit!==null?PR[hit][4]:mode?'Flow is uptake divided by what each litre gained.':'Uptake is flow times what each litre gained.'}
+function cash(v){return'€'+f1(Math.round(v))}
+function man(x,m){const y=ry(x)+14,ph=x*.13,s=Math.sin(ph)*9,c=m>=(st.ci+st.co)/2&&st.ci!==st.co?'var(--red)':'var(--blue)';
+return`<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" fill="none" stroke="var(--ink)" stroke-width="2.500" stroke-linecap="round"><circle cx="2" cy="-47" r="6.500" fill="var(--bg)"/><path d="M1-40L-2-18M-2-18L${(s-1).toFixed(1)}-1M-2-18L${(-s-3).toFixed(1)}-1M0-34L15-29M0-34L${(-8+s*.4).toFixed(1)}-24"/><rect x="13" y="-37" width="27" height="15" rx="2" fill="var(--bg)" stroke="${c}" stroke-width="2"/></g><text class="b" x="${(x+26.5).toFixed(1)}" y="${(y-25).toFixed(1)}" text-anchor="middle" style="font-size:12px">${cash(m)}</text>`}
+function frame(){
+let h='';for(let i=0;i<22;i++){const x=90+((i*22.8+off)%501.6),f=Math.max(0,Math.min(1,(x-300)/80)),y=vy(x)+((i%3)-1)*10;
+h+=`<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="6" ry="4.500" fill="${mix(st.cv+(st.ca-st.cv)*f)}" stroke="#fff" stroke-width="1.300"/>`}
+$('cells').innerHTML=h;
+h='';const k=Math.max(1,Math.min(9,Math.round(Math.sqrt(st.q*(st.ca-st.cv))/6)));
+for(let i=0;i<k;i++){const u=((off*.012+i/k)%1),x=340+(i-(k-1)/2)*7+u*8,y=72+u*52;h+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.500" fill="var(--red)" stroke="#fff" stroke-width="1" opacity="${Math.min(1,4*u,4*(1-u)).toFixed(2)}"/>`}
+$('o2').innerHTML=h;
+h='';for(let i=0;i<6;i++){const x=50+((i*95+moff)%570),paid=x>=318;h+=man(x,paid?st.co:st.ci);
+const u=(x-318)/60;if(u>=0&&u<1)h+=`<text class="b" x="${(366+u*20).toFixed(1)}" y="${(108-u*28).toFixed(1)}" text-anchor="middle" style="fill:var(--red);font-size:16px" opacity="${(1-u*u).toFixed(2)}">${cash(st.ci-st.co)}</text>`}
+$('men').innerHTML=h}
+function tick(n){if(!on)return;if(last){const d=Math.min(.1,(n-last)/1000);off=(off+d*Math.min(35,st.q)*9)%501600;moff=(moff+d*Math.min(35,st.n)*9)%570}last=n;frame();requestAnimationFrame(tick)}
+// Flow blends proportionally and contents blend evenly, so uptake moves straight to its new value.
+function glide(to){goal=to;note();const id=++run;if(calm){st={...to};return draw()}
+const from={...st};let t0=0;$('why').animate([{opacity:0},{opacity:1}],{duration:500});
+const step=n=>{if(id!==run)return;t0=t0||n;const p=Math.min(1,(n-t0)/900),e=p*p*(3-2*p);
+for(const k in to)st[k]=p===1?to[k]:k==='q'||k==='n'?from[k]*Math.pow(to[k]/from[k],e):from[k]+(to[k]-from[k])*e;draw();if(p<1)requestAnimationFrame(step)};requestAnimationFrame(step)}
+PR.forEach((p,i)=>$('p'+i).onclick=()=>{hit=i;glide({...goal,q:p[1],cv:p[2],ca:p[3]})});
+$('book').onclick=()=>glide({...goal,n:5,ci:5,co:1});
+[0,1].forEach(i=>$('m'+i).onclick=()=>{mode=i;note();draw()});
+SL.forEach(s=>$(s[0]).oninput=()=>{run++;st={...goal};const k=s[0],v=+$(k).value,vo=st.q*(st.ca-st.cv),j=st.n*(st.ci-st.co);
+if(k!=='vo'&&k!=='j')st[k]=v;st.cv=Math.min(st.cv,st.ca-10);st.co=Math.min(st.co,st.ci-1);
+if(mode&&!s[6])st.q=(k==='vo'?v:vo)/(st.ca-st.cv);if(mode&&s[6])st.n=(k==='j'?v:j)/(st.ci-st.co);
+if(!s[6])hit=null;goal={...st};note();draw()});
+const lab=()=>$('play').textContent=on?'Pause':'Play';
+$('play').onclick=()=>{on=!on;last=0;lab();if(on)requestAnimationFrame(tick)};
+const start=d=>{if(d?.g&&Object.keys(goal).every(k=>Number.isFinite(d.g[k]))){goal=d.g;st={...goal};mode=d.mode?1:0;hit=PR[d.hit]?d.hit:null}note();draw();lab()};
+start();if(on)requestAnimationFrame(tick);
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({g:goal,mode,hit}));if(hot?.ready)hot.ready(start);else if(hot?.data)start(hot.data);
+const ro=new ResizeObserver(()=>['lung','gate'].forEach(i=>{const r=$(i).getBoundingClientRect(),k=Math.min(r.width/680,r.height/190)||1;$(i).style.setProperty('--fs',Math.max(14,Math.min(21,13/k))+'px')}));ro.observe($('lung'));
+}
+</script>
+</body></html>
